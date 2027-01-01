@@ -11,7 +11,7 @@ import zipfile
 from collections import Counter, OrderedDict
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
-from common import NotFound, read_limited, request
+from common import NotFound, download, read_limited
 from .providers import Providers, language
 
 MAX_FILE = 3 << 20
@@ -178,6 +178,6 @@ class Subtitles:
             raise NotFound
         candidate, season, episode = entry
         url, headers = self.providers.download_request(candidate)
-        with request(url, headers=headers, public_only=True, timeout=15) as response:
+        with download(url, headers, timeout=15) as response:
             data = read_limited(response, 10 << 20)
         return subtitle(data, candidate.lang, season, episode)

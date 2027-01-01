@@ -12,12 +12,12 @@ import unittest
 from zipfile import ZipFile
 
 from package import build
-from test_library import ask
+from helpers import ask
 
 
 class PackageTest(unittest.TestCase):
     def test_packages(self):
-        for name in ("sources", "library"):
+        for name in ("sources",):
             with self.subTest(name=name), TemporaryDirectory() as directory:
                 root = Path(directory)
                 with ZipFile(build(name, root)) as archive:
@@ -36,11 +36,8 @@ class PackageTest(unittest.TestCase):
                 with socket.socket() as probe:
                     probe.bind(("127.0.0.1", 0))
                     settings["port"] = probe.getsockname()[1]
-                if name == "library":
-                    settings["aurelio_manifest"] = "http://127.0.0.1:7071/test/manifest.json"
-                else:
-                    self.assertFalse({"stream", "jellyfin", "subtitles"} & settings.keys())
-                    settings["aurel_manifest"] = "http://127.0.0.1:7070/test/manifest.json"
+                self.assertFalse({"stream", "jellyfin", "subtitles"} & settings.keys())
+                settings["aurel_manifest"] = "http://127.0.0.1:7070/test/manifest.json"
                 config.write_text(json.dumps(settings))
                 link = subprocess.check_output(command + ["--link"], cwd=root, text=True).strip()
                 with subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
@@ -57,12 +54,8 @@ class PackageTest(unittest.TestCase):
                             self.fail("Packaged service did not start")
                         self.assertEqual(code, 200)
                         manifest = json.loads(data)
-                        if name == "library":
-                            self.assertIn("stream", manifest["resources"])
-                            self.assertIn("subtitles", manifest["resources"])
-                        else:
-                            self.assertEqual(manifest["resources"], ["subtitles"])
-                        self.assertEqual(bool(manifest["catalogs"]), name == "library")
+                        self.assertEqual(manifest["resources"], ["subtitles"])
+                        self.assertEqual(manifest["catalogs"], [])
                     finally:
                         process.terminate()
                         out, err = process.communicate(timeout=5)

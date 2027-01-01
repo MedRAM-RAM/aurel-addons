@@ -1,4 +1,4 @@
-"""Run one local Stremio addon. Each addon has a separate address, key and settings file."""
+"""Run the local Aurelio Subtitles addon."""
 
 import argparse
 import json
@@ -13,34 +13,21 @@ ROOT = Path(__file__).resolve().parent
 
 
 def defaults(name):
-    value = {"bind": "127.0.0.1", "port": 7080 if name == "sources" else 7081,
-             "key": secrets.token_urlsafe(24)}
-    if name == "library":
-        value["aurelio_manifest"] = ""
-    else:
-        value.update(aurel_manifest="",
-                     sub_langs=["ara", "eng"], sub_max=12, sub_budget=9, sub_hi="any",
-                     sub_osv3=True, sub_addons=[], subdl_key="", wyzie_key="",
-                     subsource_key="", oscom_key="")
-    return value
+    return {"bind": "127.0.0.1", "port": 7080, "key": secrets.token_urlsafe(24), "aurel_manifest": "",
+            "sub_langs": ["ara", "eng"], "sub_max": 12, "sub_budget": 9, "sub_hi": "any",
+            "sub_osv3": True, "sub_addons": [], "subdl_key": "", "wyzie_key": "",
+            "subsource_key": "", "oscom_key": ""}
 
 
 def load_addon(name, settings):
+    from sources import Sources
     manifest = json.loads((ROOT / name / "manifest.json").read_text(encoding="utf-8"))
-    if name == "library":
-        from library import Library
-        if not settings.get("aurelio_manifest"):
-            raise ValueError("Set aurelio_manifest to the URL from Watch on other devices.")
-        addon = Library(settings)
-    else:
-        from sources import Sources
-        addon = Sources(settings)
-    return addon, manifest
+    return Sources(settings), manifest
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("addon", choices=["sources", "library"])
+    parser.add_argument("addon", choices=["sources"])
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--init", action="store_true", help="Create a private config without overwriting one")
     group.add_argument("--link", action="store_true", help="Display the private install link")

@@ -11,7 +11,7 @@ import ssl
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlsplit
 from urllib.request import getproxies, proxy_bypass
 
 
@@ -47,7 +47,7 @@ class Media:
 
 @contextmanager
 def request(url, method="GET", headers=None, body=None, timeout=10, public_only=False):
-    """No redirects or ambient credentials, including when an upstream sends Location."""
+    """Never follows redirects by itself and sends no ambient credentials, including when an upstream sends Location."""
     target = urlsplit(url)
     if target.scheme not in ("http", "https") or not target.hostname or target.username is not None:
         raise ValueError("Invalid upstream")
@@ -93,6 +93,23 @@ def request(url, method="GET", headers=None, body=None, timeout=10, public_only=
             yield response
     finally:
         conn.close()
+
+
+@contextmanager
+def download(url, headers, timeout=10):
+    """A public HTTPS download, following up to three redirects. Every hop is checked like the first, and a
+    provider's key never follows to another host."""
+    for _ in range(4):
+        with request(url, headers=headers, public_only=True, timeout=timeout) as response:
+            location = response.getheader("Location") if response.status in (301, 302, 303, 307, 308) else None
+            if not location:
+                yield response
+                return
+        target = urljoin(url, location)
+        if urlsplit(target).netloc != urlsplit(url).netloc:
+            headers = {k: v for k, v in headers.items() if k.lower() in ("user-agent", "accept")}
+        url = target
+    raise OSError("Too many redirects")
 
 
 def read_limited(response, limit):

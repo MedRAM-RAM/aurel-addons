@@ -1,0 +1,36 @@
+name: Aurelio subtitles
+
+on:
+  push:
+    branches: [ main, 'claude/**' ]
+    paths: [ 'aurelio/**', '.github/workflows/aurelio.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Test and package
+        run: |
+          set -euo pipefail
+          cd aurelio
+          python3 -m unittest discover -s tests -v
+          python3 package.py
+      - name: Publish (main, a version not released yet)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(python3 -c "import json;print(json.load(open('aurelio/sources/manifest.json'))['version'])")
+          TAG=aurelio-subtitles-$VERSION
+          gh release view "$TAG" >/dev/null 2>&1 && exit 0
+          (cd out && sha256sum aurelio-sources.zip > aurelio-sources.zip.sha256)
+          # never "latest": the Aurel app reads addons.json from the latest release
+          gh release create "$TAG" out/aurelio-sources.zip out/aurelio-sources.zip.sha256 --latest=false \
+            --target "$GITHUB_SHA" --title "Aurelio Subtitles $VERSION" --notes "Subtitle search for Aurelio. Unzip and follow README.md."

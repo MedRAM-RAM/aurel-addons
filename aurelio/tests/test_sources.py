@@ -8,11 +8,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from common import NotFound, Server, request
+from common import NotFound, Server, download, request
 from run import defaults, load_addon
 from sources.providers import Candidate, Providers
 from sources.subtitles import rank, subtitle
-from test_library import ask, serve
+from helpers import ask, serve
 
 SRT = "1\n00:00:01,000 --> 00:00:02,500\nأهلا بالعالم\n"
 
@@ -121,14 +121,13 @@ class SourceTest(unittest.TestCase):
         self.assertIn("filename=My.Name.S01E03.mkv&videoSize=99.json", next(u for u in calls if "opensubtitles" in u))
 
         @contextmanager
-        def download(url, **options):
+        def download(url, headers, **options):
             self.assertEqual(url, "https://dl.subdl.com/subtitle/123-456.zip")
-            self.assertTrue(options["public_only"])
             stream = io.BytesIO(zipped())
             stream.status = 200
             yield stream
 
-        with patch("sources.subtitles.request", download):
+        with patch("sources.subtitles.download", download):
             self.assertEqual(ask(rows[0]["url"])[2].decode(), SRT)
         self.assertEqual(ask(self.base + "/subtitle/missing.srt")[0], 404)
         self.assertEqual(ask(self.base + "/stream/movie/tt42.json")[0], 404)
@@ -190,6 +189,32 @@ class SubtitleTest(unittest.TestCase):
         b = Candidate("B", "ara", "Other", "b", exact=True)
         c = Candidate("C", "ara", "Other", "c", hi=True)
         self.assertEqual(list(rank([c, a, b, b], ["ara"], "Show.1080p.Group.mkv", 2, "exclude")), [b, a])
+
+    def test_redirects(self):
+        seen = []
+
+        @contextmanager
+        def hop(url, headers=None, **options):
+            seen.append((url, headers, options["public_only"]))
+            location = {"https://a.example/1": "/2", "https://a.example/2": "https://b.example/3",
+                        "https://loop.example/": "/"}.get(url)
+
+            class Answer:
+                status = 302 if location else 200
+
+                def getheader(self, name):
+                    return location
+
+            yield Answer()
+
+        with patch("common.request", hop):
+            with download("https://a.example/1", {"X-API-Key": "k", "User-Agent": "u"}) as answer:
+                self.assertEqual(answer.status, 200)
+            self.assertEqual([h for _, h, _ in seen][1:], [{"X-API-Key": "k", "User-Agent": "u"}, {"User-Agent": "u"}])
+            self.assertTrue(all(public for _, _, public in seen))
+            with self.assertRaises(OSError):
+                with download("https://loop.example/", {}):
+                    self.fail("Followed for ever")
 
     def test_private_downloads_blocked(self):
         for url in ("https://127.0.0.1/file", "http://127.0.0.1/file", "https://192.168.0.2/file"):

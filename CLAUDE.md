@@ -8,6 +8,9 @@ Settings > Addons.
 - `stremio/`: the Stremio/Nuvio addon (Java, Android library). Kind "dex": a zip with `addon.jar` (classes.dex made by
   d8) and `meta.json`; the app loads it with a DexClassLoader and talks to `com.jellyarr.addon.StremioAddon` through
   the `Addon` interface. It plays the Jellyfin library and gives subtitles; no torrents, no catalogs.
+- `aurelio/`: a small Python subtitle service for Aurelio (not loaded by the Aurel app, not in addons.json). Tests:
+  `cd aurelio && python3 -m unittest discover -s tests`. `.github/workflows/aurelio.yml` releases it as
+  `aurelio-subtitles-<version>` (never "latest"); bump `aurelio/sources/manifest.json` for every change.
 - `api/`: the `Addon` / `Host` contract. The same two files live in the app (`app/src/main/java/com/jellyarr/addons/api`).
   Change both together and bump `Addon.API_VERSION` and `api` in `stremio/meta.json`.
 - Bump `version` in `jellyfin/meta.json` / `stremio/meta.json` for every change to that addon, or the app will not see it.

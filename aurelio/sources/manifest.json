@@ -1,6 +1,6 @@
 {
   "id": "com.aurelio.addons.sources",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "name": "Aurelio Subtitles",
   "description": "Find and download matching subtitles for movies and episodes in Aurelio.",
   "types": ["movie", "series"],

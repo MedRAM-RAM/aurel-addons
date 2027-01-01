@@ -1,4 +1,4 @@
-"""Build independent Stremio services. Never package local settings or credentials."""
+"""Build the Stremio subtitles service. Never package local settings or credentials."""
 
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -19,5 +19,4 @@ def build(name, output=OUTPUT):
 
 
 if __name__ == "__main__":
-    for addon in ("sources", "library"):
-        print(build(addon))
+    print(build("sources"))
