@@ -23,6 +23,7 @@ class PackageTest(unittest.TestCase):
                 with ZipFile(build(name, root)) as archive:
                     self.assertIsNone(archive.testzip())
                     self.assertFalse(any(p.endswith("config.json") for p in archive.namelist()))
+                    self.assertNotIn("sources/streams.py", archive.namelist())
                     archive.extractall(root)
                 command = [sys.executable, "run.py", name]
                 subprocess.run(command + ["--init"], check=True, cwd=root, capture_output=True)
@@ -38,6 +39,7 @@ class PackageTest(unittest.TestCase):
                 if name == "library":
                     settings["aurelio_manifest"] = "http://127.0.0.1:7071/test/manifest.json"
                 else:
+                    self.assertFalse({"stream", "jellyfin", "subtitles"} & settings.keys())
                     settings["aurel_manifest"] = "http://127.0.0.1:7070/test/manifest.json"
                 config.write_text(json.dumps(settings))
                 link = subprocess.check_output(command + ["--link"], cwd=root, text=True).strip()
@@ -55,8 +57,11 @@ class PackageTest(unittest.TestCase):
                             self.fail("Packaged service did not start")
                         self.assertEqual(code, 200)
                         manifest = json.loads(data)
-                        self.assertIn("stream", manifest["resources"])
-                        self.assertIn("subtitles", manifest["resources"])
+                        if name == "library":
+                            self.assertIn("stream", manifest["resources"])
+                            self.assertIn("subtitles", manifest["resources"])
+                        else:
+                            self.assertEqual(manifest["resources"], ["subtitles"])
                         self.assertEqual(bool(manifest["catalogs"]), name == "library")
                     finally:
                         process.terminate()

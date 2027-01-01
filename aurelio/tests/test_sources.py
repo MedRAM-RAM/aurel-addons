@@ -22,27 +22,16 @@ class HomeServer(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        path, _, query = self.path.partition("?")
-        self.server.requests.append((self.path, self.headers))
+        self.server.requests.append(self.path)
         base = f"http://{self.headers['Host']}/original"
-        if path == "/original/stream/movie/tt42.json":
-            data = {"streams": [{"name": "Aurel", "url": base + "/jf/video/a/b",
-                                 "behaviorHints": {"filename": "Film + One.mkv"},
-                                 "subtitles": [{"url": base + "/jf/sub/a/b/0.srt"}]}]}
-        elif path == "/original/subtitles/movie/tt42/filename=A%20%26%20B.mkv&videoSize=42.json":
-            data = {"subtitles": [{"id": "os-1", "lang": "ara", "url": base + "/sub/t/0123456789abcdef.srt"}]}
-        elif path in ("/original/jf/video/a/b", "/Videos/episode/stream"):
-            return self.write_data(b"video")
-        elif path == "/original/sub/t/0123456789abcdef.srt":
+        if self.path == "/original/subtitles/movie/tt42/filename=A%20%26%20B.mkv&videoSize=42.json":
+            data = {"subtitles": [
+                {"id": "os-1", "lang": "ara", "url": base + "/sub/t/0123456789abcdef.srt"},
+                {"id": "local", "lang": "eng", "url": base + "/jf/sub/a/b/0.srt"},
+                {"id": "invalid", "lang": "eng", "url": base + "/jf/video/a/b"},
+            ]}
+        elif self.path in ("/original/sub/t/0123456789abcdef.srt", "/original/jf/sub/a/b/0.srt"):
             return self.write_data(SRT.encode())
-        elif path == "/Users/viewer/Items":
-            data = {"Items": [{"Id": "show", "ProviderIds": {"Imdb": "tt123"},
-                               "MediaSources": [{"Path": "/home/Film.mkv", "Id": "film", "Size": 3000}]},
-                              {"Id": "different", "ProviderIds": {"Imdb": "tt999"}}]}
-        elif path == "/Shows/show/Episodes":
-            data = {"Items": [{"Id": "episode", "IndexNumber": 4, "IndexNumberEnd": 5,
-                               "ParentIndexNumber": 2, "MediaSources": [{"Id": "file", "Size": 5,
-                                   "Path": "C:\\Shows\\Name.S02E04E05.1080p.mkv"}]}]}
         else:
             self.send_error(404)
             return
@@ -62,8 +51,6 @@ class SourceTest(unittest.TestCase):
         url = f"http://127.0.0.1:{self.origin.server_port}"
         if settings.pop("old", False):
             settings["aurel_manifest"] = url + "/original/manifest.json"
-        if settings.pop("direct", False):
-            settings["jellyfin"] = {"url": url, "user": "viewer", "token": "jf-private"}
         self.addon, manifest = load_addon("sources", defaults("sources") | settings)
         self.server = self.enterContext(serve(Server(("127.0.0.1", 0), self.addon, "s" * 24, manifest)))
         self.base = self.server.public
@@ -75,40 +62,27 @@ class SourceTest(unittest.TestCase):
             self.assertNotIn(private, raw)
         return json.loads(raw)
 
-    def test_jellyfin(self):
-        self.start(direct=True)
-        self.assertEqual(self.get("manifest.json")["resources"], ["stream", "subtitles"])
-        streams = self.get("stream/series/tt123%3A2%3A5.json")["streams"]
-        self.assertEqual(len(streams), 1)
-        hints = streams[0]["behaviorHints"]
-        self.assertEqual((hints["filename"], hints["videoSize"]), ("Name.S02E04E05.1080p.mkv", 5))
-        url = streams[0]["url"]
-        self.assertEqual(ask(url)[2], b"video")
-        self.assertEqual(ask(url.replace("/episode/", "/different/"))[0], 404)
-        self.assertEqual(self.origin.requests[-1][0], "/Videos/episode/stream?static=true&MediaSourceId=file")
-        self.assertEqual(self.get("stream/series/tt123:2:6.json")["streams"], [])
-        movie = self.get("stream/movie/tt123.json")["streams"][0]
-        self.assertEqual(movie["behaviorHints"]["filename"], "Film.mkv")
-        for path, headers in self.origin.requests:
-            self.assertNotIn("jf-private", path)
-            self.assertEqual(headers["X-Emby-Token"], "jf-private")
-            self.assertIn('Token="jf-private"', headers["Authorization"])
+    def test_obsolete_settings_cannot_enable_video(self):
+        self.start(old=True, stream=True, subtitles=False,
+                   jellyfin={"url": "http://127.0.0.1:8096", "token": "jf-private"})
+        manifest = self.get("manifest.json")
+        self.assertEqual(manifest["name"], "Aurelio Subtitles")
+        self.assertEqual(manifest["resources"], ["subtitles"])
+        self.assertEqual(manifest["catalogs"], [])
+        for path in ("stream/movie/tt42.json", "stream/series/tt123%3A2%3A5.json",
+                     "jf/video/a/b", "jf/video/a/b/Film.mkv", "video/a/b/sig/Film.mkv"):
+            with self.subTest(path=path):
+                self.assertEqual(ask(self.base + "/" + path)[0], 404)
+        self.assertEqual(self.origin.requests, [])
 
-    def test_old_aurel_passes_hints_and_keeps_its_key(self):
+    def test_old_aurel_returns_only_subtitle_links(self):
         self.start(old=True)
-        link = self.get("stream/movie/tt42.json")["streams"][0]["url"]
-        self.assertTrue(link.endswith("/Film%20%2B%20One.mkv"))
-        self.assertEqual(ask(link)[2], b"video")
-        entry = self.get("subtitles/movie/tt42/filename=A%20%26%20B.mkv&videoSize=42.json")["subtitles"][0]
-        self.assertTrue(self.origin.requests[-1][0].endswith("filename=A%20%26%20B.mkv&videoSize=42.json"))
-        self.assertEqual(ask(entry["url"])[2].decode(), SRT)
+        entries = self.get("subtitles/movie/tt42/filename=A%20%26%20B.mkv&videoSize=42.json")["subtitles"]
+        self.assertTrue(self.origin.requests[-1].endswith("filename=A%20%26%20B.mkv&videoSize=42.json"))
+        self.assertEqual([entry["id"] for entry in entries], ["os-1", "local"])
+        for entry in entries:
+            self.assertEqual(ask(entry["url"])[2].decode(), SRT)
         self.assertEqual(ask(self.base + "/jf/img/abc/Primary")[0], 404)
-
-    def test_stream_only(self):
-        self.start(old=True, subtitles=False)
-        self.assertEqual(self.get("manifest.json")["resources"], ["stream"])
-        self.assertEqual(ask(self.base + "/subtitles/movie/tt42.json")[0], 404)
-        self.assertEqual(ask(self.base + "/sub/t/0123456789abcdef.srt")[0], 404)
 
     def test_offline_is_not_a_cached_miss(self):
         self.start()

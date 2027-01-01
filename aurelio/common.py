@@ -118,6 +118,7 @@ class Server(ThreadingHTTPServer):
         self.addon = addon
         self.key = key
         self.manifest = manifest
+        self.resources = {r if isinstance(r, str) else r["name"] for r in manifest["resources"]}
         super().__init__(address, Handler)
         ip, port = self.server_address
         # Host headers from clients must never determine where a key is sent.
@@ -170,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
             route = parts[2:]
             if route == ["manifest.json"]:
                 data = self.server.manifest
-            elif route[0] in ("stream", "subtitles", "catalog", "meta"):
+            elif route[0] in self.server.resources:
                 if len(route) not in (3, 4) or route[1] not in ("movie", "series") or not route[-1].endswith(".json"):
                     raise NotFound
                 route[-1] = route[-1][:-5]

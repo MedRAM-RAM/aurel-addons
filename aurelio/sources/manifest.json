@@ -1,10 +1,10 @@
 {
   "id": "com.aurelio.addons.sources",
-  "version": "1.0.0",
-  "name": "Aurelio Stream & Subtitles",
-  "description": "Jellyfin files and ranked subtitle searches for Aurelio.",
+  "version": "1.0.1",
+  "name": "Aurelio Subtitles",
+  "description": "Find and download matching subtitles for movies and episodes in Aurelio.",
   "types": ["movie", "series"],
   "idPrefixes": ["tt"],
-  "resources": ["stream", "subtitles"],
+  "resources": ["subtitles"],
   "catalogs": []
 }

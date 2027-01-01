@@ -18,7 +18,7 @@ def defaults(name):
     if name == "library":
         value["aurelio_manifest"] = ""
     else:
-        value.update(stream=True, subtitles=True, aurel_manifest="", jellyfin=None,
+        value.update(aurel_manifest="",
                      sub_langs=["ara", "eng"], sub_max=12, sub_budget=9, sub_hi="any",
                      sub_osv3=True, sub_addons=[], subdl_key="", wyzie_key="",
                      subsource_key="", oscom_key="")
@@ -35,9 +35,6 @@ def load_addon(name, settings):
     else:
         from sources import Sources
         addon = Sources(settings)
-        manifest["resources"] = addon.resources
-        if len(addon.resources) == 1:
-            manifest["name"] = "Aurelio " + addon.resources[0].title()
     return addon, manifest
 
 
